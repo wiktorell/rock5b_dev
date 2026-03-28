@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#161b22">
+  <title>Rock 5B — HDMI Overlay</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+</head>
+<body>
+  <!-- ── Header ── -->
+  <header class="app-header">
+    <div class="header-left">
+      <span class="logo">■</span>
+      <h1>HDMI Overlay</h1>
+      <span class="subtitle">Rock 5B · VOP2</span>
+    </div>
+    <div class="header-right">
+      <div class="overlay-badge" id="overlayBadge">No overlay</div>
+      <div class="conn-dot" id="connDot" title="WebSocket"></div>
+    </div>
+  </header>
+
+  <!-- ── Tabs ── -->
+  <nav class="tabs">
+    <button class="tab active" data-tab="editor">Editor</button>
+    <button class="tab" data-tab="presets">Presets</button>
+  </nav>
+
+  <!-- ════════════════════════════════ EDITOR TAB ════════════════════════════ -->
+  <div class="tab-content active" id="tab-editor">
+    <div class="editor-layout">
+
+      <!-- Toolbox -->
+      <aside class="toolbox">
+        <h3>Elements</h3>
+        <div class="tool-item" draggable="true" data-type="text">
+          <span class="tool-icon">T</span> Text
+        </div>
+        <div class="tool-item" draggable="true" data-type="rectangle">
+          <span class="tool-icon">▬</span> Rectangle
+        </div>
+        <div class="tool-item" draggable="true" data-type="ellipse">
+          <span class="tool-icon">⬭</span> Ellipse
+        </div>
+        <div class="tool-item" draggable="true" data-type="clock">
+          <span class="tool-icon">◷</span> Clock
+        </div>
+        <div class="tool-item" draggable="true" data-type="image">
+          <span class="tool-icon">🖼</span> Image
+        </div>
+
+        <hr class="tool-sep">
+        <h3>Canvas</h3>
+        <button class="btn-sm btn-danger" onclick="editorClearCanvas()">Clear all</button>
+
+        <hr class="tool-sep">
+        <h3>Save</h3>
+        <input type="text" id="presetName" placeholder="Preset name…" class="input-sm">
+        <button class="btn-sm btn-primary" onclick="editorSavePreset()">Save as preset</button>
+      </aside>
+
+      <!-- Canvas area -->
+      <main class="canvas-area">
+        <div class="canvas-toolbar">
+          <button class="btn-canvas" id="snapshotBtn" onclick="editorSnapshot()" title="Capture a frame from HDMI input as background">
+            📷 Snapshot
+          </button>
+          <button class="btn-canvas btn-canvas-dim hidden" id="clearBgBtn" onclick="editorClearBackground()" title="Remove background snapshot">
+            ✕ Clear bg
+          </button>
+        </div>
+        <div class="canvas-wrapper">
+          <div class="canvas" id="editorCanvas" ondragover="event.preventDefault()" ondrop="editorDrop(event)">
+            <!-- overlay elements rendered here -->
+          </div>
+        </div>
+        <p class="canvas-hint">16:9 preview (scaled) · tap toolbox items to add elements</p>
+      </main>
+
+      <!-- Properties panel (desktop sidebar / mobile bottom drawer) -->
+      <aside class="props-panel" id="propsPanel">
+        <div class="drawer-handle"></div>
+        <h3>Properties</h3>
+        <p class="props-empty" id="propsEmpty">Select an element to edit</p>
+
+        <div id="propsForm" class="props-form hidden">
+          <div class="prop-group">
+            <label>Type</label>
+            <span id="propType" class="prop-value-text"></span>
+          </div>
+
+          <div class="prop-group" id="propContentGroup">
+            <label>Content</label>
+            <input type="text" id="propContent" oninput="propChanged()">
+          </div>
+
+          <div class="prop-row">
+            <div class="prop-group">
+              <label>X <span class="unit">%</span></label>
+              <input type="number" id="propX" min="0" max="100" step="0.1" oninput="propChanged()">
+            </div>
+            <div class="prop-group">
+              <label>Y <span class="unit">%</span></label>
+              <input type="number" id="propY" min="0" max="100" step="0.1" oninput="propChanged()">
+            </div>
+          </div>
+
+          <div class="prop-row">
+            <div class="prop-group">
+              <label>W <span class="unit">%</span></label>
+              <input type="number" id="propW" min="1" max="100" step="0.1" oninput="propChanged()">
+            </div>
+            <div class="prop-group">
+              <label>H <span class="unit">%</span></label>
+              <input type="number" id="propH" min="1" max="100" step="0.1" oninput="propChanged()">
+            </div>
+          </div>
+
+          <!-- Color -->
+          <div class="prop-group" id="propColorGroup">
+            <label>Color</label>
+            <input type="color" id="propColor" value="#ffffff" oninput="propChanged()">
+          </div>
+
+          <!-- Background -->
+          <div class="prop-group">
+            <label>Background</label>
+            <div class="prop-row">
+              <input type="color" id="propBg" value="#000000" oninput="propChanged()">
+              <input type="range" id="propBgAlpha" min="0" max="100" value="0" oninput="propChanged()" title="Opacity">
+              <span id="propBgAlphaVal">0%</span>
+            </div>
+          </div>
+
+          <!-- Font size -->
+          <div class="prop-group" id="propFontGroup">
+            <label>Font size <span class="unit">px</span></label>
+            <input type="number" id="propFontSize" min="12" max="300" value="64" oninput="propChanged()">
+          </div>
+
+          <!-- Font weight -->
+          <div class="prop-group" id="propFontWeightGroup">
+            <label>Font weight</label>
+            <select id="propFontWeight" onchange="propChanged()">
+              <option value="normal">Normal</option>
+              <option value="bold" selected>Bold</option>
+            </select>
+          </div>
+
+          <!-- Border radius -->
+          <div class="prop-group">
+            <label>Corner radius <span class="unit">px</span></label>
+            <input type="number" id="propRadius" min="0" max="500" value="0" oninput="propChanged()">
+          </div>
+
+          <!-- Image src -->
+          <div class="prop-group hidden" id="propImageGroup">
+            <label>Image URL</label>
+            <div class="prop-row">
+              <input type="text" id="propImageSrc" placeholder="/uploads/…" oninput="propChanged()">
+              <label class="btn-sm btn-secondary upload-label">
+                Upload
+                <input type="file" accept="image/*" onchange="editorUploadImage(this)" class="hidden">
+              </label>
+            </div>
+          </div>
+
+          <button class="btn-sm btn-danger mt-8" onclick="editorDeleteSelected()">Delete element</button>
+        </div>
+      </aside>
+
+    </div><!-- /editor-layout -->
+  </div><!-- /tab-editor -->
+
+  <!-- ════════════════════════════════ PRESETS TAB ═══════════════════════════ -->
+  <div class="tab-content" id="tab-presets">
+    <div class="presets-toolbar">
+      <span id="activePresetLabel" class="active-label">No overlay active</span>
+      <button class="btn-sm btn-danger" onclick="presetsDeactivate()">Clear overlay</button>
+    </div>
+    <div class="presets-grid" id="presetsGrid">
+      <!-- preset cards injected by presets.js -->
+    </div>
+  </div>
+
+  <!-- Mobile: floating button to open properties drawer -->
+  <button class="props-drawer-toggle hidden" id="propsToggle" onclick="togglePropsDrawer()">
+    ✎ Properties
+  </button>
+  <div class="props-drawer-backdrop" id="propsBackdrop" onclick="closePropsDrawer()"></div>
+
+  <script src="/static/js/app.js"></script>
+  <script src="/static/js/editor.js"></script>
+  <script src="/static/js/presets.js"></script>
+</body>
+</html>

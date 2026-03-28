@@ -1,0 +1,39 @@
+{
+  "name": "Manna 1",
+  "elements": [
+    {
+      "id": "el_1",
+      "type": "rectangle",
+      "x": 0.05503870515174649,
+      "y": 0.804737519715365,
+      "width": 0.899,
+      "height": 0.095,
+      "content": "",
+      "styles": {
+        "background": "rgba(0,80,200,0.44)",
+        "borderRadius": "6px"
+      }
+    },
+    {
+      "id": "el_2",
+      "type": "clock",
+      "x": 0.07085784728383093,
+      "y": 0.819347503943073,
+      "width": 0.22,
+      "height": 0.07,
+      "content": "",
+      "styles": {
+        "color": "#ffffff",
+        "fontSize": "28px",
+        "fontFamily": "monospace",
+        "fontWeight": "bold",
+        "background": "rgba(0,0,0,0.00)",
+        "borderRadius": "0px"
+      }
+    }
+  ],
+  "id": "662ff62b-8a22-4270-83d4-51e358d26285",
+  "created_at": "2026-03-28T16:21:49.524708+00:00",
+  "updated_at": "2026-03-28T16:21:49.524737+00:00",
+  "thumbnail": null
+}
