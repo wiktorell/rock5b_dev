@@ -40,9 +40,11 @@ class HDMIPassthrough:
         self,
         input_device: str = DEFAULT_DEVICE,
         drm_device: str = "/dev/dri/card0",
+        connector_name: Optional[str] = None,
     ):
-        self.input_device = input_device
-        self.drm_device   = drm_device
+        self.input_device     = input_device
+        self.drm_device       = drm_device
+        self.connector_name   = connector_name
         self.process: Optional[subprocess.Popen] = None
         self.method: Optional[str] = None
         self._log_file = None
@@ -178,7 +180,8 @@ class HDMIPassthrough:
         Includes connector-id so kmssink targets the same display that has a screen
         physically connected — important on Rock 5B which has two HDMI outputs.
         """
-        connector_id, _ = find_connected_connector(self.drm_device)
+        connector_id, _ = find_connected_connector(self.drm_device,
+                                                    connector_name=self.connector_name)
         args = ["kmssink", "driver-name=rockchip", "sync=false"]
         if connector_id is not None:
             args.append(f"connector-id={connector_id}")

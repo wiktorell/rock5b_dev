@@ -19,6 +19,25 @@ from typing import Optional
 
 log = logging.getLogger(__name__)
 
+# ── DRM connector type names (linux/drm_mode.h) ──────────────────────────────
+_CONNECTOR_TYPE_NAMES: dict[str, int] = {
+    "VGA": 1, "DVI-I": 2, "DVI-D": 3, "DVI-A": 4,
+    "Composite": 5, "SVIDEO": 6, "LVDS": 7, "Component": 8,
+    "DIN": 9, "DP": 10, "HDMI-A": 11, "HDMI-B": 12,
+    "TV": 13, "eDP": 14, "Virtual": 15, "DSI": 16,
+    "DPI": 17, "Writeback": 18,
+}
+
+def _parse_connector_name(name: str):
+    """Parse 'HDMI-A-2' → (type_int, type_id_int), or None if unrecognised."""
+    parts = name.rsplit("-", 1)
+    if len(parts) == 2 and parts[1].isdigit():
+        type_name, type_id = parts[0], int(parts[1])
+        type_int = _CONNECTOR_TYPE_NAMES.get(type_name)
+        if type_int is not None:
+            return type_int, type_id
+    return None
+
 # ── ioctl numbers (linux/drm.h) ─────────────────────────────────────────────
 DRM_IOCTL_BASE = ord('d')
 
@@ -188,15 +207,18 @@ def ioctl(fd, request, arg):
                    (ctypes.c_char * size).from_buffer(buf), size)    # bytearray → struct
 
 
-def find_connected_connector(device: str = "/dev/dri/card0"):
+def find_connected_connector(device: str = "/dev/dri/card0",
+                             connector_name: Optional[str] = None):
     """
-    Scan DRM connectors on `device` and return (connector_id, crtc_id) for the
-    first connector that reports a display physically connected (connection==1).
-    Returns (None, None) if no connected display is found or the device can't be opened.
+    Scan DRM connectors on `device` and return (connector_id, crtc_id).
 
-    Rock 5B has two HDMI outputs.  This selects whichever one has a screen plugged in.
-    Both GStreamer kmssink and the DRM overlay plane must use the same connector/CRTC.
+    If `connector_name` is given (e.g. "HDMI-A-2") only that specific connector
+    is considered.  Otherwise the first physically-connected connector is returned.
+    Returns (None, None) if no matching connected display is found.
     """
+    name_filter = _parse_connector_name(connector_name) if connector_name else None
+    if connector_name and name_filter is None:
+        log.warning("find_connected_connector: unrecognised connector name %r", connector_name)
     try:
         fd = os.open(device, os.O_RDWR | os.O_CLOEXEC)
     except OSError as e:
@@ -235,11 +257,19 @@ def find_connected_connector(device: str = "/dev/dri/card0"):
             except Exception:
                 continue
 
-            log.debug("Connector %d: type=%d connection=%d encoder_id=%d",
+            log.debug("Connector %d: type=%d type_id=%d connection=%d encoder_id=%d",
                       conn.connector_id, conn.connector_type,
-                      conn.connection, conn.encoder_id)
+                      conn.connector_type_id, conn.connection, conn.encoder_id)
+
+            # Filter by name if requested
+            if name_filter is not None:
+                want_type, want_id = name_filter
+                if conn.connector_type != want_type or conn.connector_type_id != want_id:
+                    continue
 
             if conn.connection != 1:  # 1 = DRM_MODE_CONNECTED
+                log.debug("Connector %d (%s) not connected — skipping",
+                          conn.connector_id, connector_name or "?")
                 continue
 
             # Follow encoder → CRTC
@@ -282,8 +312,10 @@ class DRMOverlayManager:
         mgr.close()
     """
 
-    def __init__(self, device: str = "/dev/dri/card0"):
+    def __init__(self, device: str = "/dev/dri/card0",
+                 connector_name: Optional[str] = None):
         self.device = device
+        self.connector_name = connector_name
         self.fd: Optional[int] = None
         self.width = 1920   # fallback until open() detects real resolution
         self.height = 1080
@@ -315,8 +347,9 @@ class DRMOverlayManager:
         # Enable universal planes so we can see overlay planes
         self._set_client_cap(DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1)
 
-        # Find the CRTC for the connector that has a display physically connected
-        connector_id, crtc_id = find_connected_connector(self.device)
+        # Find the CRTC for the target connector
+        connector_id, crtc_id = find_connected_connector(
+            self.device, connector_name=self.connector_name)
         if crtc_id is None:
             # Fall back to first CRTC (dev machine without display, or unknown state)
             log.warning("No connected display detected — falling back to first CRTC")

@@ -279,9 +279,11 @@ def _broadcast_overlay_state():
 
 # ── startup ───────────────────────────────────────────────────────────────────
 
-def _init_passthrough(device: str, drm_device: str, width: int, height: int, fps: int):
+def _init_passthrough(device: str, drm_device: str, width: int, height: int, fps: int,
+                      connector_name: str = None):
     global _passthrough, _pt_ok
-    _passthrough = HDMIPassthrough(device, drm_device=drm_device)
+    _passthrough = HDMIPassthrough(device, drm_device=drm_device,
+                                   connector_name=connector_name)
     _pt_ok = _passthrough.start(width, height, fps)
     if _pt_ok:
         log.info("HDMI passthrough started: %s", _passthrough.status())
@@ -289,9 +291,9 @@ def _init_passthrough(device: str, drm_device: str, width: int, height: int, fps
         log.warning("HDMI passthrough failed — no video input?")
 
 
-def _init_drm(device: str, width: int, height: int):
+def _init_drm(device: str, width: int, height: int, connector_name: str = None):
     global _drm, _engine, _drm_ok
-    _drm = DRMOverlayManager(device)
+    _drm = DRMOverlayManager(device, connector_name=connector_name)
     # Pass 0,0 to auto-detect display resolution from active CRTC mode
     _drm_ok = _drm.open(width or 0, height or 0)
     # Always create the engine — it runs in no-op mode if DRM is unavailable
@@ -316,6 +318,8 @@ if __name__ == "__main__":
     parser.add_argument("--width",       type=int, default=3840)
     parser.add_argument("--height",      type=int, default=2160)
     parser.add_argument("--fps",         type=int, default=30)
+    parser.add_argument("--connector",    default=None,
+                        help="DRM connector for app output, e.g. HDMI-A-2")
     parser.add_argument("--no-passthrough", action="store_true",
                         help="Skip HDMI passthrough (useful for testing UI only)")
     parser.add_argument("--no-drm",        action="store_true",
@@ -328,11 +332,12 @@ if __name__ == "__main__":
 
     if not args.no_passthrough:
         print(f"  Initializing HDMI passthrough ({args.hdmi_device})...")
-        _init_passthrough(args.hdmi_device, args.drm_device, args.width, args.height, args.fps)
+        _init_passthrough(args.hdmi_device, args.drm_device, args.width, args.height,
+                          args.fps, connector_name=args.connector)
 
     if not args.no_drm:
         print(f"  Initializing DRM overlay ({args.drm_device})...")
-        _init_drm(args.drm_device, args.width, args.height)
+        _init_drm(args.drm_device, args.width, args.height, connector_name=args.connector)
 
     print(f"\n  Web interface: http://{args.host}:{args.port}")
     print("  Press Ctrl+C to quit.\n")

@@ -12,10 +12,6 @@ fi
 
 source venv/bin/activate
 
-# Switch away from the framebuffer console so GStreamer kmssink can take DRM master.
-# VT 7 is unused (no getty) — HDMI goes blank until GStreamer fills it.
-sudo chvt 7
-
 # Get local IP for display
 IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "localhost")
 
@@ -37,4 +33,5 @@ exec python server.py \
   --width 1920 \
   --height 1080 \
   --fps 30 \
+  --connector HDMI-A-2 \
   "$@"
